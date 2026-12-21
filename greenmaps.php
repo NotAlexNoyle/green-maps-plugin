@@ -2,18 +2,24 @@
 /**
  * Plugin Name: Green Party Maps
  * Description: Displays Green Party maps from data hosted at https://GreenMaps.US
- * Version: 0.2
+ * Version: 0.3
  * Author: Christopher Lozinski
- * License: GPLv2 or later
+ * License: GPL-3.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain: green-party-maps
+ *
+ * Bundles Leaflet 1.9.4 (BSD 2-Clause, see vendor/leaflet/LICENSE).
  */
 
 defined('ABSPATH') || exit;
 
 // Use consistent slug throughout
 define('GPM_PAGE_SLUG', 'green-maps');
-define('GPM_VERSION', '0.2');
+define('GPM_VERSION', '0.3');
 define('GPM_SOURCE', 'https://greenmaps.us/');
+// Visitors can pick a map with ?page-name=. Each name not yet cached costs three downloads
+// from GreenMaps.US, so at most this many new names are fetched per hour, site-wide.
+define('GPM_NEW_FETCHES_PER_HOUR', 30);
 
 /**
  * Handles plugin activation
@@ -51,9 +57,9 @@ function gpm_deactivate() {
     }
 }
 
-function get_page_name() {
-    $name = isset($_GET['page-name']) 
-        ? sanitize_text_field($_GET['page-name']) 
+function gpm_get_page_name() {
+    $name = isset($_GET['page-name'])
+        ? strtolower(sanitize_text_field(wp_unslash($_GET['page-name'])))
         : 'usa';
     return gpm_is_slug($name) ? $name : 'usa';
 }
@@ -188,10 +194,14 @@ function gpm_fetch_map($page_name) {
 }
 
 // A map is cached for an hour; a failed fetch is retried after 5 minutes.
-function gpm_get_map($page_name) {
+// $from_visitor: the name came from the address bar, so it counts against the hourly budget.
+function gpm_get_map($page_name, $from_visitor = false) {
     $key = 'gpm_' . md5($page_name . '|' . GPM_VERSION);
     $map = get_transient($key);
     if (false === $map) {
+        if ($from_visitor && !gpm_take_fetch_budget()) {
+            return null;
+        }
         $map = gpm_fetch_map($page_name);
         $map = is_array($map) ? $map : 'failed';
         set_transient($key, $map, is_array($map) ? HOUR_IN_SECONDS : 5 * MINUTE_IN_SECONDS);
@@ -199,12 +209,22 @@ function gpm_get_map($page_name) {
     return $map;
 }
 
+// Counts new visitor-chosen fetches this hour; false once the budget is used up.
+function gpm_take_fetch_budget() {
+    $key  = 'gpm_budget_' . gmdate('YmdH');
+    $used = (int) get_transient($key);
+    if ($used >= GPM_NEW_FETCHES_PER_HOUR) {
+        return false;
+    }
+    set_transient($key, $used + 1, HOUR_IN_SECONDS);
+    return true;
+}
 
-function gpm_render_map($atts) {   
-
+function gpm_render_map($atts) {
     $atts = shortcode_atts(array('page' => ''), $atts, 'green_party_maps');
-    $page_name = ('' === $atts['page']) ? get_page_name() : $atts['page'];
-    $map = gpm_is_slug($page_name) ? gpm_get_map($page_name) : null;
+    $from_visitor = ('' === $atts['page']);
+    $page_name = $from_visitor ? gpm_get_page_name() : strtolower($atts['page']);
+    $map = gpm_is_slug($page_name) ? gpm_get_map($page_name, $from_visitor && 'usa' !== $page_name) : null;
     
     if (!is_array($map)) {
         return '<p>Error loading map data.</p>';
@@ -217,9 +237,9 @@ function gpm_render_map($atts) {
         return '<p>Error loading map data.</p>';
     }
     return '<div class="gpm"><div class="gpm-map" style="height:500px;position:relative;z-index:0"></div>'
-        . '<noscript><p>Please enable javascript to View the map.</p></noscript>'
+        . '<noscript><p>Please enable JavaScript to view the map.</p></noscript>'
         . '<script type="application/json" class="gpm-data">' . $json . '</script></div>';
-    }
+}
 
 // True on a single post or page whose content holds the shortcode.
 function gpm_page_has_map() {
@@ -227,22 +247,18 @@ function gpm_page_has_map() {
     return $post && has_shortcode($post->post_content, 'green_party_maps');
 }
 
-/**
- * Injects header code on map page
- */
-function gpm_inject_header_code() {
-    if (!gpm_page_has_map())
-       return "NO GREEN MAPS HEADER";
-
-    // Include header.php from the current directory
-    include __DIR__ . '/header.php';
-    echo "<!-- End Green Maps  Header -->";
-
+// Loads the bundled Leaflet and the map script, only on pages that show a map.
+function gpm_enqueue_assets() {
+    if (!gpm_page_has_map()) {
+        return;
+    }
+    wp_enqueue_style('gpm-leaflet', plugins_url('vendor/leaflet/leaflet.css', __FILE__), array(), '1.9.4');
+    wp_enqueue_script('gpm-leaflet', plugins_url('vendor/leaflet/leaflet.js', __FILE__), array(), '1.9.4', false);
+    wp_enqueue_script('gpm-greenmaps', plugins_url('greenmaps.js', __FILE__), array('gpm-leaflet'), GPM_VERSION, false);
 }
 
-// Register hooks
-    add_action('wp_head', 'gpm_inject_header_code');
-    add_shortcode('green_party_maps', 'gpm_render_map');
+add_action('wp_enqueue_scripts', 'gpm_enqueue_assets');
+add_shortcode('green_party_maps', 'gpm_render_map');
 
 register_activation_hook(__FILE__, 'gpm_activate');
 register_deactivation_hook(__FILE__, 'gpm_deactivate');
