@@ -13,7 +13,7 @@ On the server, from this folder:
 It copies the plugin into WordPress, owned by `www-data`, and activates it. Run it again to update.
 For a WordPress install somewhere other than `/var/www/wordpress`, pass its path: `sudo ./install.sh /path/to/wordpress`
 
-Activating it creates and publishes a page at `/green-maps/` with the national map. Deactivating it turns that page back into a draft.
+It doesn't create any pages. Add a map wherever you want one with the shortcode below.
 
 ## Use
 

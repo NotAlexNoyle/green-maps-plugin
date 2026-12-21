@@ -65,4 +65,4 @@ if ! as_owner "$WP" --path="$WP_PATH" plugin activate green-maps-plugin; then
 fi
 rm -rf "$DEST.old"
 as_owner "$WP" --path="$WP_PATH" plugin status green-maps-plugin
-echo "Done. Map page: $(as_owner "$WP" --path="$WP_PATH" option get home)/green-maps/"
+echo "Done. Add [green_party_maps page=\"montgomery\"] to any page to show a map."

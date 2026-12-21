@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Green Party Maps
  * Description: Displays Green Party maps from data hosted at https://GreenMaps.US
- * Version: 0.3
+ * Version: 0.4
  * Author: Christopher Lozinski
  * License: GPL-3.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -13,49 +13,11 @@
 
 defined('ABSPATH') || exit;
 
-// Use consistent slug throughout
-define('GPM_PAGE_SLUG', 'green-maps');
-define('GPM_VERSION', '0.3');
+define('GPM_VERSION', '0.4');
 define('GPM_SOURCE', 'https://greenmaps.us/');
 // Visitors can pick a map with ?page-name=. Each name not yet cached costs three downloads
 // from GreenMaps.US, so at most this many new names are fetched per hour, site-wide.
 define('GPM_NEW_FETCHES_PER_HOUR', 30);
-
-/**
- * Handles plugin activation
- */
-function gpm_activate() {
-    $page = get_page_by_path(GPM_PAGE_SLUG);
-    
-    if (!$page) {
-        $page_data = array(
-            'post_title'    => 'Green Party Maps',
-            'post_name'     => GPM_PAGE_SLUG,
-            'post_content'  => '[green_party_maps]',
-            'post_status'   => 'publish',
-            'post_type'     => 'page'
-        );
-        wp_insert_post($page_data);
-    } elseif ('publish' !== $page->post_status) {
-        wp_update_post(array(
-            'ID' => $page->ID,
-            'post_status' => 'publish'
-        ));
-    }
-}
-
-/**
- * Handles plugin deactivation
- */
-function gpm_deactivate() {
-    $page = get_page_by_path(GPM_PAGE_SLUG);
-    if ($page && 'publish' === $page->post_status) {
-        wp_update_post(array(
-            'ID' => $page->ID,
-            'post_status' => 'draft'
-        ));
-    }
-}
 
 function gpm_get_page_name() {
     $name = isset($_GET['page-name'])
@@ -260,5 +222,3 @@ function gpm_enqueue_assets() {
 add_action('wp_enqueue_scripts', 'gpm_enqueue_assets');
 add_shortcode('green_party_maps', 'gpm_render_map');
 
-register_activation_hook(__FILE__, 'gpm_activate');
-register_deactivation_hook(__FILE__, 'gpm_deactivate');
