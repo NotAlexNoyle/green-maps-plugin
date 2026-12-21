@@ -8,6 +8,8 @@ On the server, from this folder:
 
     sudo ./install.sh
 
+(or `doas ./install.sh`)
+
 It copies the plugin into WordPress, owned by `www-data`, and activates it. Run it again to update.
 For a WordPress install somewhere other than `/var/www/wordpress`, pass its path: `sudo ./install.sh /path/to/wordpress`
 

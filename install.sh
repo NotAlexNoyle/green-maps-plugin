@@ -1,6 +1,7 @@
 #!/bin/sh
 # Install or update the Green Party Maps plugin.
 # Usage: sudo ./install.sh [path-to-wordpress]    (default: /var/www/wordpress)
+#    or: doas ./install.sh [path-to-wordpress]
 set -eu
 
 WP_PATH=${1:-/var/www/wordpress}
@@ -10,10 +11,24 @@ OWNER=www-data
 
 die() { echo "install.sh: $*" >&2; exit 1; }
 
-[ "$(id -u)" -eq 0 ] || die "run with sudo"
+[ "$(id -u)" -eq 0 ] || die "run as root (sudo or doas)"
 [ -f "$WP_PATH/wp-config.php" ] || die "no WordPress at $WP_PATH"
-command -v wp >/dev/null || die "WP-CLI (wp) is not installed"
+WP=$(command -v wp) || die "WP-CLI (wp) is not installed"
 id "$OWNER" >/dev/null 2>&1 || die "user $OWNER does not exist"
+
+# Run a command as $OWNER with whatever this system has. runuser needs no config when
+# run as root; doas needs a rule like "permit nopass root as www-data" in doas.conf.
+as_owner() {
+    if command -v runuser >/dev/null; then
+        runuser -u "$OWNER" -- "$@"
+    elif command -v sudo >/dev/null; then
+        sudo -u "$OWNER" -- "$@"
+    elif command -v doas >/dev/null; then
+        doas -u "$OWNER" -- "$@"
+    else
+        su -s /bin/sh "$OWNER" -c '"$0" "$@"' -- "$@"
+    fi
+}
 
 # Only the files the plugin needs; notes and git history stay behind.
 FILES="greenmaps.php greenmaps.js LICENSE README.md vendor/leaflet/leaflet.js vendor/leaflet/leaflet.css vendor/leaflet/LICENSE
@@ -40,7 +55,7 @@ trap - EXIT
 mv "$DEST.new" "$DEST"
 
 # Activate. If that fails, put the previous version back.
-if ! sudo -u "$OWNER" wp --path="$WP_PATH" plugin activate green-maps-plugin; then
+if ! as_owner "$WP" --path="$WP_PATH" plugin activate green-maps-plugin; then
     if [ -d "$DEST.old" ]; then
         rm -rf "$DEST"
         mv "$DEST.old" "$DEST"
@@ -49,5 +64,5 @@ if ! sudo -u "$OWNER" wp --path="$WP_PATH" plugin activate green-maps-plugin; th
     die "activation failed; the new files are in $DEST"
 fi
 rm -rf "$DEST.old"
-sudo -u "$OWNER" wp --path="$WP_PATH" plugin status green-maps-plugin
-echo "Done. Map page: $(sudo -u "$OWNER" wp --path="$WP_PATH" option get home)/green-maps/"
+as_owner "$WP" --path="$WP_PATH" plugin status green-maps-plugin
+echo "Done. Map page: $(as_owner "$WP" --path="$WP_PATH" option get home)/green-maps/"
